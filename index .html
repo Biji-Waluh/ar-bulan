@@ -16,6 +16,7 @@
 </style>
 <script>
 let sudut = 0, main = true, r = 0.4, tahun = 0;
+const miring = 20 * Math.PI / 180, sumbuX = { x: 1, y: 0, z: 0 }; // aslinya 5 derajat, diperbesar agar terlihat
 const R = 1.8, sumbu = { x: 0, y: 1, z: 0 };
 AFRAME.registerComponent('sistem', {
   init() {
@@ -47,6 +48,11 @@ AFRAME.registerComponent('sistem', {
     const garis = () => new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(titik),
       new THREE.LineBasicMaterial({ color: 0xffffff }));
     this.orbitBulan = garis();
+    this.orbitBulan.material.color.set(0x33ddff);
+    this.orbitBulan.rotation.x = miring;
+    this.acuan = garis();
+    this.acuan.material.color.set(0x888888);
+    this.el.object3D.add(this.acuan);
     const orbitBumi = garis();
     orbitBumi.scale.setScalar(R / r);
     orbitBumi.position.y = 0.7;
@@ -60,7 +66,11 @@ AFRAME.registerComponent('sistem', {
     const a = sudut * Math.PI / 180, th = tahun * Math.PI / 180;
     const bumi = this.bumi.position.set(R * Math.cos(th), 0.7, -R * Math.sin(th));
     const keMatahari = new THREE.Vector3(-Math.cos(th), 0, Math.sin(th));
-    this.bulan.position.copy(keMatahari).applyAxisAngle(sumbu, a).multiplyScalar(r).add(bumi);
+    this.bulan.position.copy(keMatahari).applyAxisAngle(sumbu, a).multiplyScalar(r).applyAxisAngle(sumbuX, miring);
+    const tinggi = this.bulan.position.y / (r * Math.sin(miring));
+    this.bulan.position.add(bumi);
+    this.acuan.position.copy(bumi);
+    cekGerhana(tinggi);
     this.orbitBulan.position.copy(bumi);
     this.bumi.material.uniforms.sun.value.copy(keMatahari);
     this.bulan.material.uniforms.sun.value.copy(keMatahari);
@@ -79,14 +89,39 @@ AFRAME.registerComponent('sistem', {
 
 <div id="info">
   <div id="kepala"><b>Tahukah kamu?</b><button id="tutup">Sembunyikan</button></div>
-  <div id="badan"><p id="fakta"></p><button id="lanjut">Fakta berikutnya</button></div>
+  <div id="badan">
+  <div id="gerhana" aria-live="polite"></div>
+  <div id="contoh">
+    <button data-s="0" data-t="90">Bulan baru biasa</button>
+    <button data-s="0" data-t="0">Gerhana Matahari</button>
+    <button data-s="180" data-t="90">Purnama biasa</button>
+    <button data-s="180" data-t="0">Gerhana Bulan</button>
+  </div>
+  <small>Ukuran dan jarak tidak sesuai skala. Biru: orbit Bulan. Abu-abu: bidang orbit Bumi. Kemiringan aslinya 5°, di sini diperbesar.</small>
+  <p id="fakta"></p><button id="lanjut">Fakta berikutnya</button></div>
 </div>
 <style>
   #info{position:fixed;left:10px;right:10px;top:10px;z-index:10;background:rgba(11,16,38,.85);color:#fff;border-radius:10px;padding:10px 12px}
   #kepala{display:flex;justify-content:space-between;align-items:center}
   #fakta{margin:8px 0;line-height:1.4}
+  #gerhana{margin:6px 0;font-weight:bold;color:#ffd166}
+  #contoh{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 </style>
 <script>
+let teksGerhana = '';
+function cekGerhana(tinggi) {
+  const baru = sudut < 12 || sudut > 348, purnama = Math.abs(sudut - 180) < 12;
+  let t = 'Fase biasa';
+  if (baru || purnama) {
+    if (Math.abs(tinggi) < 0.25) t = baru ? 'Sejajar: gerhana Matahari dapat terjadi' : 'Sejajar: gerhana Bulan dapat terjadi';
+    else t = 'Tidak gerhana: Bulan lewat di ' + (tinggi > 0 ? 'atas' : 'bawah') + ' garis sejajar';
+  }
+  if (t !== teksGerhana) document.getElementById('gerhana').textContent = teksGerhana = t;
+}
+document.querySelectorAll('#contoh button').forEach(b => b.onclick = () => {
+  sudut = +b.dataset.s; tahun = +b.dataset.t; main = false;
+  document.getElementById('putar').textContent = 'Putar';
+});
 const daftar = [
   'Bulan tidak menghasilkan cahaya sendiri. Cahaya yang kita lihat adalah sinar Matahari yang dipantulkan permukaan Bulan.',
   'Setengah bagian Bulan selalu disinari Matahari. Fase berubah karena bagian terang yang terlihat dari Bumi berbeda-beda.',
