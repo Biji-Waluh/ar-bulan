@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR Fase Bulan</title>
+<script src="https://cdn.jsdelivr.net/npm/aframe@1.4.2/dist/aframe-v1.4.2.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js"></script>
+<style>
+  body{margin:0;overflow:hidden;font-family:system-ui,sans-serif}
+  #panel{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#14213d;color:#fff;padding:10px;text-align:center}
+  #nama{margin:0;font-size:1.2rem}
+  #ket{margin:4px 0 8px;font-size:.9rem}
+  #tombol{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  button{padding:8px 2px;border:0;border-radius:6px;font-size:.75rem;background:#e5e5e5;color:#14213d}
+  button.aktif{background:#fca311}
+</style>
+<script>
+AFRAME.registerComponent('bulan', {
+  init() {
+    this.sun = { value: new THREE.Vector3(0, 0, 1) };
+    const material = new THREE.ShaderMaterial({
+      uniforms: { sun: this.sun },
+      vertexShader: `varying vec3 n; varying vec3 p;
+        void main(){ n = normalize(normalMatrix * normal); p = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform vec3 sun; varying vec3 n; varying vec3 p;
+        void main(){
+          float corak = sin(p.x*9.0)*sin(p.y*11.0)*sin(p.z*7.0);
+          float terang = smoothstep(-0.03, 0.12, dot(normalize(n), sun));
+          vec3 warna = vec3(0.82,0.81,0.76) - 0.2*smoothstep(0.0,0.5,corak);
+          gl_FragColor = vec4(mix(warna*0.12, warna, terang), 1.0); }`
+    });
+    this.el.setObject3D('mesh', new THREE.Mesh(new THREE.SphereGeometry(0.6, 48, 48), material));
+  }
+});
+</script>
+</head>
+<body>
+<a-scene embedded vr-mode-ui="enabled: false" arjs="sourceType: webcam; debugUIEnabled: false">
+  <a-marker preset="hiro">
+    <a-entity bulan position="0 0.8 0"></a-entity>
+  </a-marker>
+  <a-entity camera></a-entity>
+</a-scene>
+
+<div id="panel">
+  <h1 id="nama"></h1>
+  <p id="ket"></p>
+  <div id="tombol"></div>
+</div>
+
+<script>
+const fase = [
+  ['Bulan baru', 'Bulan berada di antara Bumi dan Matahari. Sisi terangnya membelakangi kita.'],
+  ['Sabit awal', 'Bagian terang mulai terlihat sedikit dan terus membesar.'],
+  ['Kuartal pertama', 'Separuh piringan Bulan tampak terang.'],
+  ['Cembung awal', 'Lebih dari separuh tampak terang, menuju purnama.'],
+  ['Purnama', 'Bumi berada di antara Matahari dan Bulan. Seluruh sisi yang menghadap kita terang.'],
+  ['Cembung akhir', 'Bagian terang mulai mengecil setelah purnama.'],
+  ['Kuartal akhir', 'Separuh piringan tampak terang, di sisi berlawanan dari kuartal pertama.'],
+  ['Sabit akhir', 'Tinggal sabit tipis sebelum kembali ke bulan baru.']
+];
+const bulan = document.querySelector('[bulan]');
+function pilih(i) {
+  const sudut = i * Math.PI / 4;
+  bulan.components.bulan.sun.value.set(Math.sin(sudut), 0, -Math.cos(sudut));
+  document.getElementById('nama').textContent = fase[i][0];
+  document.getElementById('ket').textContent = fase[i][1];
+  [...document.getElementById('tombol').children].forEach((b, j) => b.classList.toggle('aktif', i === j));
+}
+fase.forEach((f, i) => {
+  const b = document.createElement('button');
+  b.textContent = f[0];
+  b.onclick = () => pilih(i);
+  document.getElementById('tombol').appendChild(b);
+});
+const scene = document.querySelector('a-scene');
+const mulai = () => pilih(0);
+scene.hasLoaded ? mulai() : scene.addEventListener('loaded', mulai);
+</script>
+</body>
+</html>
