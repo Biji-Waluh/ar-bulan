@@ -77,6 +77,31 @@ AFRAME.registerComponent('sistem', {
   <a-entity camera></a-entity>
 </a-scene>
 
+<div id="info">
+  <div id="kepala"><b>Tahukah kamu?</b><button id="tutup">Sembunyikan</button></div>
+  <div id="badan"><p id="fakta"></p><button id="lanjut">Fakta berikutnya</button></div>
+</div>
+<style>
+  #info{position:fixed;left:10px;right:10px;top:10px;z-index:10;background:rgba(11,16,38,.85);color:#fff;border-radius:10px;padding:10px 12px}
+  #kepala{display:flex;justify-content:space-between;align-items:center}
+  #fakta{margin:8px 0;line-height:1.4}
+</style>
+<script>
+const daftar = [
+  'Bulan tidak menghasilkan cahaya sendiri. Cahaya yang kita lihat adalah sinar Matahari yang dipantulkan permukaan Bulan.',
+  'Setengah bagian Bulan selalu disinari Matahari. Fase berubah karena bagian terang yang terlihat dari Bumi berbeda-beda.',
+  'Fase Bulan bukan disebabkan oleh bayangan Bumi. Bayangan Bumi mengenai Bulan hanya saat gerhana Bulan.',
+  'Dari bulan baru ke bulan baru berikutnya perlu sekitar 29,5 hari.',
+  'Bumi mengelilingi Matahari satu kali dalam sekitar 365 hari.',
+  'Gerhana tidak terjadi setiap bulan karena orbit Bulan miring sekitar 5 derajat terhadap orbit Bumi.'
+];
+let ke = 0;
+const fakta = document.getElementById('fakta'), badan = document.getElementById('badan'), tutup = document.getElementById('tutup');
+fakta.textContent = daftar[0];
+document.getElementById('lanjut').onclick = () => fakta.textContent = daftar[++ke % daftar.length];
+tutup.onclick = () => { badan.hidden = !badan.hidden; tutup.textContent = badan.hidden ? 'Tampilkan' : 'Sembunyikan'; };
+</script>
+
 <div id="panel">
   <div><canvas id="lihat" width="80" height="80"></canvas><div>Dari Bumi</div></div>
   <div id="isi">
