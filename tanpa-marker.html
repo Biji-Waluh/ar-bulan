@@ -14,10 +14,19 @@
   input{width:100%}
   button{padding:8px 16px;border:0;border-radius:6px;background:#fca311}
   canvas#lihat{width:80px;height:80px}
+  #panel{flex-wrap:wrap}
+  #ket{font-size:.75rem}
+  #fase{flex-basis:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  #fase button{padding:6px 2px;font-size:.7rem;background:#e5e5e5;color:#0b1026}
+  #fase button.aktif{background:#fca311}
+  #kemiringan{flex-basis:100%;font-size:.75rem;text-align:center}
+  #kemiringan button{padding:5px 8px;background:#e5e5e5;color:#0b1026}
+  #kemiringan button.aktif{background:#fca311}
 </style>
 <script>
 let sudut = 0, main = true, r = 0.4, tahun = 0;
-const miring = 20 * Math.PI / 180, sumbuX = { x: 1, y: 0, z: 0 }; // aslinya 5 derajat, diperbesar agar terlihat
+let miring = 20 * Math.PI / 180;
+const sumbuX = { x: 1, y: 0, z: 0 }; // kemiringan asli 5 derajat; 20 derajat hanya pembesaran visual
 const R = 1.8, sumbu = { x: 0, y: 1, z: 0 };
 AFRAME.registerComponent('sistem', {
   init() {
@@ -32,7 +41,7 @@ AFRAME.registerComponent('sistem', {
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
         fragmentShader: `varying vec3 n; uniform vec3 sun; ${noise}
           void main(){float a=nz(n*5.)*.65+nz(n*15.)*.35;
-          float t=.12+.88*smoothstep(-.05,.15,dot(n,sun)); ${warna}}`
+          float t=.12+.88*smoothstep(-.02,.02,dot(n,sun)); ${warna}}`
       }));
       m.position.set(x, 0.7, 0);
       this.el.object3D.add(m);
@@ -74,8 +83,11 @@ AFRAME.registerComponent('sistem', {
     cekGerhana(tinggi);
     this.orbitBulan.position.copy(bumi);
     this.bumi.material.uniforms.sun.value.copy(keMatahari);
+    // sinar sejajar dari arah Matahari (Matahari asli sangat jauh), tidak dimiringkan
     this.bulan.material.uniforms.sun.value.copy(keMatahari);
-    perbarui(a);
+    this.orbitBulan.rotation.x = miring;
+    const keBulan = this.bulan.position.clone().sub(bumi).normalize();
+    perbarui(keBulan, keMatahari);
   }
 });
 </script>
@@ -99,7 +111,7 @@ AFRAME.registerComponent('sistem', {
     <button data-s="180" data-t="90">Purnama biasa</button>
     <button data-s="180" data-t="0">Gerhana Bulan</button>
   </div>
-  <small>Ukuran dan jarak tidak sesuai skala. Biru: orbit Bulan. Abu-abu: bidang orbit Bumi. Kemiringan aslinya 5°, di sini diperbesar.</small>
+  <small>Ukuran dan jarak tidak sesuai skala. Biru: orbit Bulan. Abu-abu: bidang orbit Bumi. Kemiringan aslinya 5°; pilihan 20° adalah pembesaran.</small>
   <p id="fakta"></p><button id="lanjut">Fakta berikutnya</button></div>
 </div>
 <style>
@@ -124,6 +136,10 @@ document.querySelectorAll('#contoh button').forEach(b => b.onclick = () => {
   sudut = +b.dataset.s; tahun = +b.dataset.t; main = false;
   document.getElementById('putar').textContent = 'Putar';
 });
+document.querySelectorAll('#kemiringan button').forEach(b => b.onclick = () => {
+  miring = +b.dataset.i * Math.PI / 180;
+  document.querySelectorAll('#kemiringan button').forEach(x => x.classList.toggle('aktif', x === b));
+});
 const daftar = [
   'Bulan tidak menghasilkan cahaya sendiri. Cahaya yang kita lihat adalah sinar Matahari yang dipantulkan permukaan Bulan.',
   'Setengah bagian Bulan selalu disinari Matahari. Fase berubah karena bagian terang yang terlihat dari Bumi berbeda-beda.',
@@ -143,28 +159,74 @@ tutup.onclick = () => { badan.hidden = !badan.hidden; tutup.textContent = badan.
   <div><canvas id="lihat" width="80" height="80"></canvas><div>Dari Bumi</div></div>
   <div id="isi">
     <b id="nama"></b>
+    <div id="ket"></div>
     <input id="geser" type="range" min="0" max="359" value="0" aria-label="Posisi Bulan">
     <button id="putar">Jeda</button>
+  </div>
+  <div id="fase"></div>
+  <div id="kemiringan">Kemiringan orbit:
+    <button type="button" data-i="5">5° (asli)</button>
+    <button type="button" data-i="20" class="aktif">20° (diperbesar)</button>
   </div>
 </div>
 
 <script>
-const nama = ['Bulan baru','Sabit awal','Kuartal pertama','Cembung awal','Purnama','Cembung akhir','Kuartal akhir','Sabit akhir'];
+const nama = ['Bulan baru','Sabit awal','Kuartal pertama','Cembung awal','Purnama','Cembung akhir','Kuartal ketiga','Sabit akhir'];
 const g = document.getElementById('lihat').getContext('2d');
 const geser = document.getElementById('geser');
 const putar = document.getElementById('putar');
 let terakhir = -1;
-function perbarui(a) {
-  const d = Math.round(sudut);
-  if (d === terakhir) return;
-  terakhir = d;
+const keterangan = [
+  'Sisi Bulan yang menghadap Bumi tidak terkena sinar Matahari.',
+  'Bagian terang kurang dari separuh dan makin membesar.',
+  'Separuh piringan tampak terang, menuju purnama.',
+  'Bagian terang lebih dari separuh dan makin membesar.',
+  'Seluruh sisi yang menghadap Bumi tampak terang.',
+  'Bagian terang lebih dari separuh dan makin mengecil.',
+  'Separuh piringan tampak terang, menuju bulan baru.',
+  'Bagian terang kurang dari separuh dan makin mengecil.'
+];
+// empat fase utama hanya di sekitar titiknya (toleransi 6 derajat), sisanya fase peralihan
+function indeksFase(d) {
+  d = (d + 360) % 360;
+  for (let k = 0; k <= 4; k++) if (Math.abs(d - k * 90) <= 6) return (k * 2) % 8;
+  return Math.floor(d / 90) * 2 + 1;
+}
+const tombolFase = nama.map((n, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = n;
+  b.onclick = () => {
+    main = false; sudut = i * 45; putar.textContent = 'Putar';
+  };
+  document.getElementById('fase').appendChild(b);
+  return b;
+});
+// tampilan pengamat di pusat Bumi: m = arah ke Bulan, u = arah ke Matahari, utara di atas
+function vektorPandang(m, u) {
+  const k = m.y, p = Math.sqrt(1 - k * k);
+  const atas = { x: -k * m.x / p, y: (1 - k * k) / p, z: -k * m.z / p };
+  const kanan = { x: m.y * atas.z - m.z * atas.y, y: m.z * atas.x - m.x * atas.z, z: m.x * atas.y - m.y * atas.x };
+  const titik = v => v.x * u.x + v.y * u.y + v.z * u.z;
+  return { x: titik(kanan), y: titik(atas), z: -titik(m) };
+}
+function perbarui(m, u) {
+  const d = Math.round(sudut) % 360;
+  const L = vektorPandang(m, u);
+  const persen = (1 + L.z) * 50;
+  const kunci = [d, Math.round(tahun), miring].join();
+  if (kunci === terakhir) return;
+  terakhir = kunci;
   geser.value = d;
-  document.getElementById('nama').textContent = nama[Math.round(d / 45) % 8];
+  const f = indeksFase(d);
+  document.getElementById('nama').textContent = nama[f];
+  document.getElementById('ket').textContent = keterangan[f] + ' Terang: ' + persen.toFixed(1).replace('.', ',') + '%.';
+  tombolFase.forEach((b, i) => b.classList.toggle('aktif', i === f));
   const img = g.createImageData(80, 80);
   for (let j = 0; j < 80; j++) for (let i = 0; i < 80; i++) {
-    const x = (i - 39.5) / 39, y = (j - 39.5) / 39, q = 1 - x * x - y * y;
+    const x = (i - 39.5) / 39, y = (39.5 - j) / 39, q = 1 - x * x - y * y;
     if (q < 0) continue;
-    const terang = x * Math.sin(a) - Math.sqrt(q) * Math.cos(a) > 0;
+    const terang = x * L.x + y * L.y + Math.sqrt(q) * L.z > 0;
     img.data.set(terang ? [230, 228, 215, 255] : [50, 52, 65, 255], (j * 80 + i) * 4);
   }
   g.putImageData(img, 0, 0);
