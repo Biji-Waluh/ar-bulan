@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>AR Matahari, Bumi, Bulan</title>
 <script src="https://cdn.jsdelivr.net/npm/aframe@1.4.2/dist/aframe-v1.4.2.min.js"></script>
 <style>
@@ -28,6 +28,25 @@ let sudut = 0, main = true, r = 0.4, tahun = 0;
 let miring = 20 * Math.PI / 180;
 const sumbuX = { x: 1, y: 0, z: 0 }; // kemiringan asli 5 derajat; 20 derajat hanya pembesaran visual
 const R = 1.8, sumbu = { x: 0, y: 1, z: 0 };
+// fitur permukaan pada koordinat lokal Bulan; sumbu +x = tengah sisi dekat
+// [arah x, y, z, jari-jari sudut (derajat), warna r, g, b] - ilustrasi, bukan peta asli
+const FITUR = [
+  [0.80, 0.45, 0.40, 22, 0.45, 0.45, 0.45],
+  [0.85, 0.30, -0.43, 17, 0.48, 0.48, 0.48],
+  [0.75, -0.20, 0.63, 14, 0.50, 0.50, 0.50],
+  [0.72, -0.69, -0.08, 9, 0.95, 0.95, 0.92],
+  [-0.60, 0.50, 0.62, 12, 0.55, 0.55, 0.55],
+  [-0.70, -0.40, -0.59, 16, 0.58, 0.58, 0.58],
+  [1, 0, 0, 9, 0.90, 0.20, 0.15] // titik merah: penanda belajar di sisi dekat
+].map(([x, y, z, sdt, ...warna]) => {
+  const p = Math.hypot(x, y, z);
+  return { x: x / p, y: y / p, z: z / p, batas: Math.cos(sdt * Math.PI / 180), warna };
+});
+const warnaPermukaan = (x, y, z) => FITUR.reduce((w, k) => x * k.x + y * k.y + z * k.z > k.batas ? k.warna : w, [0.78, 0.77, 0.72]);
+const angka = v => v.toFixed(5);
+const glslBulan = 'vec3 c=vec3(.78,.77,.72);' + FITUR.map(k =>
+  `if(dot(n,vec3(${angka(k.x)},${angka(k.y)},${angka(k.z)}))>${angka(k.batas)}) c=vec3(${k.warna.map(angka)});`).join('') +
+  'gl_FragColor=vec4(c*t,1.);';
 AFRAME.registerComponent('sistem', {
   init() {
     const noise = `float h(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}
@@ -49,7 +68,7 @@ AFRAME.registerComponent('sistem', {
     };
     bola(0.6, 0, 'gl_FragColor=vec4(mix(vec3(.85,.2,0.),vec3(1.,.85,.2),smoothstep(.3,.75,a)),1.);');
     this.bumi = bola(0.2, R, 'vec3 c=a>.55?vec3(.2,.55,.2):vec3(.05,.3,.65); gl_FragColor=vec4(c*t,1.);');
-    this.bulan = bola(0.1, R - r, 'gl_FragColor=vec4(vec3(.45+.45*a)*t,1.);');
+    this.bulan = bola(0.1, R - r, glslBulan);
     const titik = [];
     for (let i = 0; i < 64; i++) {
       const s = i / 64 * Math.PI * 2;
@@ -84,10 +103,15 @@ AFRAME.registerComponent('sistem', {
     this.orbitBulan.position.copy(bumi);
     this.bumi.material.uniforms.sun.value.copy(keMatahari);
     // sinar sejajar dari arah Matahari (Matahari asli sangat jauh), tidak dimiringkan
-    this.bulan.material.uniforms.sun.value.copy(keMatahari);
+    // rotasi sinkron: q = Rx(kemiringan) * Ry(sudut + tahun), sumbu +x Bulan selalu ke Bumi
+    const q = this.bulan.quaternion.setFromAxisAngle(sumbuX, miring)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(sumbu, a + th));
+    const kebalikan = q.clone().invert();
+    // shader bekerja pada koordinat lokal Bulan, jadi arah Matahari diubah ke koordinat lokal
+    this.bulan.material.uniforms.sun.value.copy(keMatahari).applyQuaternion(kebalikan);
     this.orbitBulan.rotation.x = miring;
     const keBulan = this.bulan.position.clone().sub(bumi).normalize();
-    perbarui(keBulan, keMatahari);
+    perbarui(keBulan, keMatahari, kebalikan);
   }
 });
 </script>
@@ -112,12 +136,20 @@ AFRAME.registerComponent('sistem', {
     <button data-s="180" data-t="0">Gerhana Bulan</button>
   </div>
   <small>Ukuran dan jarak tidak sesuai skala. Biru: orbit Bulan. Abu-abu: bidang orbit Bumi. Kemiringan aslinya 5°; pilihan 20° adalah pembesaran.</small>
+  <details>
+    <summary>Mengapa Kita Selalu Melihat Sisi Bulan yang Sama?</summary>
+    <p>Bulan berputar pada porosnya (rotasi) sambil mengelilingi Bumi (revolusi). Lama satu kali rotasi hampir sama dengan lama satu kali revolusi, sekitar 27,3 hari. Ini disebut <b>rotasi sinkron</b>. Akibatnya, sisi Bulan yang sama hampir selalu menghadap Bumi.</p>
+    <p>Perhatikan titik merah (hanya penanda, tidak ada di Bulan asli). Titik itu selalu menghadap Bumi, walaupun arahnya di ruang angkasa terus berubah. Titik merah bisa berada di bagian gelap: sisi dekat tidak selalu terang.</p>
+  </details>
   <p id="fakta"></p><button id="lanjut">Fakta berikutnya</button></div>
 </div>
 <style>
   #info{position:fixed;left:10px;right:10px;top:10px;z-index:10;background:rgba(11,16,38,.85);color:#fff;border-radius:10px;padding:10px 12px}
   #kepala{display:flex;justify-content:space-between;align-items:center}
   #fakta{margin:8px 0;line-height:1.4}
+  #info{max-height:42vh;overflow-y:auto;touch-action:pan-y}
+  details{margin-top:8px;line-height:1.4}
+  summary{font-weight:bold;color:#8ee7ff}
   #gerhana{margin:6px 0;font-weight:bold;color:#ffd166}
   #contoh{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 </style>
@@ -208,9 +240,9 @@ function vektorPandang(m, u) {
   const atas = { x: -k * m.x / p, y: (1 - k * k) / p, z: -k * m.z / p };
   const kanan = { x: m.y * atas.z - m.z * atas.y, y: m.z * atas.x - m.x * atas.z, z: m.x * atas.y - m.y * atas.x };
   const titik = v => v.x * u.x + v.y * u.y + v.z * u.z;
-  return { x: titik(kanan), y: titik(atas), z: -titik(m) };
+  return { x: titik(kanan), y: titik(atas), z: -titik(m), kanan, atas };
 }
-function perbarui(m, u) {
+function perbarui(m, u, kebalikan) {
   const d = Math.round(sudut) % 360;
   const L = vektorPandang(m, u);
   const persen = (1 + L.z) * 50;
@@ -222,12 +254,17 @@ function perbarui(m, u) {
   document.getElementById('nama').textContent = nama[f];
   document.getElementById('ket').textContent = keterangan[f] + ' Terang: ' + persen.toFixed(1).replace('.', ',') + '%.';
   tombolFase.forEach((b, i) => b.classList.toggle('aktif', i === f));
+  // sumbu pandang pengamat dinyatakan dalam koordinat lokal Bulan
+  const lokal = v => new THREE.Vector3(v.x, v.y, v.z).applyQuaternion(kebalikan);
+  const K = lokal(L.kanan), A = lokal(L.atas), D = lokal(m).negate();
   const img = g.createImageData(80, 80);
   for (let j = 0; j < 80; j++) for (let i = 0; i < 80; i++) {
     const x = (i - 39.5) / 39, y = (39.5 - j) / 39, q = 1 - x * x - y * y;
     if (q < 0) continue;
     const terang = x * L.x + y * L.y + Math.sqrt(q) * L.z > 0;
-    img.data.set(terang ? [230, 228, 215, 255] : [50, 52, 65, 255], (j * 80 + i) * 4);
+    const z = Math.sqrt(q), cahaya = terang ? 255 : 70;
+    const w = warnaPermukaan(x * K.x + y * A.x + z * D.x, x * K.y + y * A.y + z * D.y, x * K.z + y * A.z + z * D.z);
+    img.data.set([w[0] * cahaya, w[1] * cahaya, w[2] * cahaya, 255], (j * 80 + i) * 4);
   }
   g.putImageData(img, 0, 0);
 }
@@ -253,5 +290,22 @@ addEventListener('touchmove', e => {
 });
 addEventListener('touchend', () => lalu = null);
 </script>
+<style>
+  /* === Penyesuaian layar ponsel === */
+  *,*::before,*::after{box-sizing:border-box}
+  /* !important: mengalahkan ukuran yang ditulis skrip langsung ke <body> */
+  html,body{position:fixed!important;left:0!important;top:0!important;margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important}
+  #info,#panel{width:auto;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-text-size-adjust:100%}
+  #info{left:8px;right:8px;top:8px;max-height:30%;font-size:14px}
+  #panel{left:0;right:0;max-height:48%;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px;font-size:14px}
+  #isi{min-width:0}
+  #contoh{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #fase{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #fase button{min-width:0;overflow-wrap:anywhere}
+  #contoh button,#lanjut,#tutup,#putar{padding:6px 10px}
+  canvas#lihat{width:64px;height:64px}
+  a-scene{position:fixed!important;left:0;top:0;width:100%!important;height:100%!important}
+</style>
+
 </body>
 </html>
