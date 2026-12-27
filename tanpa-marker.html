@@ -2,12 +2,15 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AR Matahari, Bumi, Bulan</title>
 <script src="https://cdn.jsdelivr.net/npm/aframe@1.4.2/dist/aframe-v1.4.2.min.js"></script>
 <style>
+  .a-canvas,video{touch-action:none}
+  #cincin{position:fixed;left:0;top:0;width:40px;height:40px;border:2px dashed #ffd166;border-radius:50%;z-index:9;pointer-events:none}
+  #cincin.aktif{border-style:solid;background:rgba(255,209,102,.2)}
   #kamera{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
-  html,body{height:100%;touch-action:none}
+  html,body{height:100%}
   body{margin:0;overflow:hidden;font-family:system-ui,sans-serif}
   #panel{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#0b1026;color:#fff;padding:8px 12px;display:flex;gap:10px;align-items:center}
   #isi{flex:1;text-align:center}
@@ -192,6 +195,7 @@ tutup.onclick = () => { badan.hidden = !badan.hidden; tutup.textContent = badan.
   <div id="isi">
     <b id="nama"></b>
     <div id="ket"></div>
+    <small>Seret Bulan (cincin kuning) mengelilingi Bumi.</small>
     <input id="geser" type="range" min="0" max="359" value="0" aria-label="Posisi Bulan">
     <button id="putar">Jeda</button>
   </div>
@@ -252,7 +256,7 @@ function perbarui(m, u, kebalikan) {
   geser.value = d;
   const f = indeksFase(d);
   document.getElementById('nama').textContent = nama[f];
-  document.getElementById('ket').textContent = keterangan[f] + ' Terang: ' + persen.toFixed(1).replace('.', ',') + '%.';
+  document.getElementById('ket').textContent = keterangan[f] + ' Terang: ' + persen.toFixed(1).replace('.', ',') + '%. Posisi ' + d + '°, hari ke-' + (d / 360 * 29.5).toFixed(1).replace('.', ',') + '.';
   tombolFase.forEach((b, i) => b.classList.toggle('aktif', i === f));
   // sumbu pandang pengamat dinyatakan dalam koordinat lokal Bulan
   const lokal = v => new THREE.Vector3(v.x, v.y, v.z).applyQuaternion(kebalikan);
@@ -280,6 +284,7 @@ const dunia = document.getElementById('dunia');
 let rx = 25, ry = 0, skala = 0.7, lalu = null;
 addEventListener('touchmove', e => {
   if (e.target.closest('#panel, #info')) return;
+  if (seret) { lalu = null; return; }
   const [p, q] = e.touches;
   const kini = q ? { d: Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY) } : { x: p.clientX, y: p.clientY };
   if (lalu && q && lalu.d) skala = Math.min(2, Math.max(0.3, skala * kini.d / lalu.d));
@@ -290,22 +295,60 @@ addEventListener('touchmove', e => {
 });
 addEventListener('touchend', () => lalu = null);
 </script>
-<style>
-  /* === Penyesuaian layar ponsel === */
-  *,*::before,*::after{box-sizing:border-box}
-  /* !important: mengalahkan ukuran yang ditulis skrip langsung ke <body> */
-  html,body{position:fixed!important;left:0!important;top:0!important;margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important}
-  #info,#panel{width:auto;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-text-size-adjust:100%}
-  #info{left:8px;right:8px;top:8px;max-height:30%;font-size:14px}
-  #panel{left:0;right:0;max-height:48%;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px;font-size:14px}
-  #isi{min-width:0}
-  #contoh{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  #fase{grid-template-columns:repeat(4,minmax(0,1fr))}
-  #fase button{min-width:0;overflow-wrap:anywhere}
-  #contoh button,#lanjut,#tutup,#putar{padding:6px 10px}
-  canvas#lihat{width:64px;height:64px}
-  a-scene{position:fixed!important;left:0;top:0;width:100%!important;height:100%!important}
-</style>
-
+<div id="cincin" hidden></div>
+<script>
+// Seret Bulan: jari dicocokkan dengan titik orbit yang tampak paling dekat di layar
+let seret = false;
+(() => {
+  const cincin = document.getElementById('cincin');
+  const v = new THREE.Vector3();
+  let s, garis;
+  const siap = () => (s = document.querySelector('[sistem]').components?.sistem) && s.bulan && s.el.sceneEl.camera && s.el.sceneEl.canvas;
+  const terlihat = () => { for (let o = s.el.object3D; o; o = o.parent) if (!o.visible) return false; return true; };
+  function layar(titik) {
+    const kotak = s.el.sceneEl.canvas.getBoundingClientRect();
+    s.el.object3D.updateWorldMatrix(true, false);
+    s.el.object3D.localToWorld(v.copy(titik)).project(s.el.sceneEl.camera);
+    return { x: kotak.left + (v.x + 1) / 2 * kotak.width, y: kotak.top + (1 - v.y) / 2 * kotak.height };
+  }
+  function posisi(derajat) {
+    const th = tahun * Math.PI / 180;
+    return new THREE.Vector3(-Math.cos(th), 0, Math.sin(th)).applyAxisAngle(sumbu, derajat * Math.PI / 180)
+      .applyAxisAngle(sumbuX, miring).multiplyScalar(r).add(s.bumi.position);
+  }
+  const jarak = (p, e) => Math.hypot(p.x - e.clientX, p.y - e.clientY);
+  function geserKe(e) {
+    let terbaik = sudut, min = Infinity;
+    // hanya cari di sekitar posisi sekarang agar Bulan tidak melompat ke sisi orbit seberang
+    for (let d = -45; d <= 45; d++) {
+      const a = (sudut + d + 360) % 360, j = jarak(layar(posisi(a)), e);
+      if (j < min) { min = j; terbaik = a; }
+    }
+    sudut = Math.round(terbaik) % 360;
+  }
+  addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.target.closest('#panel, #info') || !siap() || !terlihat()) return;
+    if (jarak(layar(s.bulan.position), e) > 45) return;
+    seret = true; main = false;
+    document.getElementById('putar').textContent = 'Putar';
+  });
+  addEventListener('pointermove', e => { if (seret && e.isPrimary) geserKe(e); });
+  ['pointerup', 'pointercancel'].forEach(n => addEventListener(n, () => seret = false));
+  (function gambar() {
+    requestAnimationFrame(gambar);
+    if (!siap()) return;
+    if (!garis) {
+      garis = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffd166 }));
+      garis.frustumCulled = false;
+      s.el.object3D.add(garis);
+    }
+    garis.geometry.setFromPoints([s.bumi.position, s.bulan.position]);
+    cincin.hidden = !terlihat();
+    const p = layar(s.bulan.position);
+    cincin.style.transform = `translate(${p.x - 22}px, ${p.y - 22}px)`;
+    cincin.classList.toggle('aktif', seret);
+  })();
+})();
+</script>
 </body>
 </html>
