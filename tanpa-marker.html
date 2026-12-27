@@ -6,6 +6,10 @@
 <title>AR Matahari, Bumi, Bulan</title>
 <script src="https://cdn.jsdelivr.net/npm/aframe@1.4.2/dist/aframe-v1.4.2.min.js"></script>
 <style>
+  #waktu{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin:4px 0}
+  #waktu button{padding:6px 9px;background:#e5e5e5;color:#0b1026;border:0;border-radius:6px}
+  #waktu button.aktif{background:#fca311}
+  #panel{max-height:50vh;overflow-y:auto}
   .a-canvas,video{touch-action:none}
   #cincin{position:fixed;left:0;top:0;width:40px;height:40px;border:2px dashed #ffd166;border-radius:50%;z-index:9;pointer-events:none}
   #cincin.aktif{border-style:solid;background:rgba(255,209,102,.2)}
@@ -16,7 +20,11 @@
   #isi{flex:1;text-align:center}
   input{width:100%}
   button{padding:8px 16px;border:0;border-radius:6px;background:#fca311}
-  canvas#lihat{width:80px;height:80px}
+  canvas#lihat{width:96px;height:96px;margin:7px 0}
+  canvas#atas{width:120px;height:110px}
+  .pandang{flex:1;text-align:center;font-size:.8rem}
+  #isi{flex-basis:100%}
+  #pesan{flex-basis:100%;font-size:.72rem;text-align:center}
   #panel{flex-wrap:wrap}
   #ket{font-size:.75rem}
   #fase{flex-basis:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
@@ -27,7 +35,7 @@
   #kemiringan button.aktif{background:#fca311}
 </style>
 <script>
-let sudut = 0, main = true, r = 0.4, tahun = 0;
+let sudut = 0, main = true, r = 0.4, tahun = 0, laju = 1;
 let miring = 20 * Math.PI / 180;
 const sumbuX = { x: 1, y: 0, z: 0 }; // kemiringan asli 5 derajat; 20 derajat hanya pembesaran visual
 const R = 1.8, sumbu = { x: 0, y: 1, z: 0 };
@@ -92,8 +100,9 @@ AFRAME.registerComponent('sistem', {
   },
   tick(t, dt) {
     if (main) {
-      sudut = (sudut + dt * 0.03) % 360;
-      tahun += dt * 0.03 / 12.37;
+      const langkah = Math.min(dt, 100) * 0.015 * laju; // 1x: satu siklus fase = 24 detik
+      sudut = (sudut + langkah) % 360;
+      tahun += langkah / 12.37;
     }
     const a = sudut * Math.PI / 180, th = tahun * Math.PI / 180;
     const bumi = this.bumi.position.set(R * Math.cos(th), 0.7, -R * Math.sin(th));
@@ -191,15 +200,24 @@ tutup.onclick = () => { badan.hidden = !badan.hidden; tutup.textContent = badan.
 </script>
 
 <div id="panel">
-  <div><canvas id="lihat" width="80" height="80"></canvas><div>Dari Bumi</div></div>
+  <div class="pandang"><canvas id="atas" width="240" height="220" role="img" aria-label="Posisi Bulan dilihat dari atas"></canvas><div>Dari luar angkasa</div></div>
+  <div class="pandang"><canvas id="lihat" width="80" height="80"></canvas><div>Dari Bumi</div></div>
   <div id="isi">
     <b id="nama"></b>
     <div id="ket"></div>
     <small>Seret Bulan (cincin kuning) mengelilingi Bumi.</small>
     <input id="geser" type="range" min="0" max="359" value="0" aria-label="Posisi Bulan">
-    <button id="putar">Jeda</button>
+    <div id="waktu">
+      <button type="button" id="putar">Putar</button>
+      <button type="button" id="jeda">Jeda</button>
+      <button type="button" id="reset">Reset</button>
+      <button type="button" id="sinar" class="aktif">Sinar</button>
+      <span><button type="button" data-laju="1">1x</button><button type="button" data-laju="2">2x</button><button type="button" data-laju="5">5x</button></span>
+    </div>
+    <small id="skala"></small>
   </div>
   <div id="fase"></div>
+  <small id="pesan">Sinar kuning = cahaya Matahari. Bulan tidak bercahaya sendiri, ia memantulkannya. Bulan tetap bulat dan setengahnya selalu diterangi; fase berubah karena sudut pandang dari Bumi, bukan karena bayangan Bumi.</small>
   <div id="kemiringan">Kemiringan orbit:
     <button type="button" data-i="5">5° (asli)</button>
     <button type="button" data-i="20" class="aktif">20° (diperbesar)</button>
@@ -273,7 +291,23 @@ function perbarui(m, u, kebalikan) {
   g.putImageData(img, 0, 0);
 }
 geser.oninput = () => { main = false; sudut = +geser.value; putar.textContent = 'Putar'; };
-putar.onclick = () => { main = !main; putar.textContent = main ? 'Jeda' : 'Putar'; };
+const tombolLaju = document.querySelectorAll('#waktu [data-laju]');
+function aturLaju(n) {
+  laju = n;
+  document.getElementById('skala').textContent = 'Waktu simulasi: 1 detik ≈ ' + (n * 15 / 360 * 29.5).toFixed(1).replace('.', ',') + ' hari (dipercepat, bukan waktu sebenarnya).';
+}
+function tandaiWaktu() {
+  putar.classList.toggle('aktif', main);
+  document.getElementById('jeda').classList.toggle('aktif', !main);
+  tombolLaju.forEach(b => b.classList.toggle('aktif', +b.dataset.laju === laju));
+  requestAnimationFrame(tandaiWaktu);
+}
+putar.onclick = () => main = true;
+document.getElementById('jeda').onclick = () => main = false;
+document.getElementById('reset').onclick = () => { main = false; sudut = 0; tahun = 0; aturLaju(1); };
+tombolLaju.forEach(b => b.onclick = () => aturLaju(+b.dataset.laju));
+aturLaju(1);
+tandaiWaktu();
 </script>
 <script>
 navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment' } })
@@ -347,6 +381,54 @@ let seret = false;
     const p = layar(s.bulan.position);
     cincin.style.transform = `translate(${p.x - 22}px, ${p.y - 22}px)`;
     cincin.classList.toggle('aktif', seret);
+  })();
+})();
+</script>
+<script>
+// Dua sudut pandang: sinar sejajar di ruang 3D dan diagram tampak atas
+(() => {
+  const k = document.getElementById('atas').getContext('2d');
+  const tombol = document.getElementById('sinar');
+  let tampil = true, sinar;
+  tombol.onclick = () => { tampil = !tampil; tombol.classList.toggle('aktif', tampil); };
+  const garis = (x1, y1, x2, y2, warna, putus) => {
+    k.strokeStyle = warna; k.lineWidth = 2; k.setLineDash(putus || []);
+    k.beginPath(); k.moveTo(x1, y1); k.lineTo(x2, y2); k.stroke(); k.setLineDash([]);
+  };
+  // setengah bola yang menghadap Matahari (kiri) terang
+  const bola = (x, y, jari, terang, gelap) => {
+    k.fillStyle = gelap; k.beginPath(); k.arc(x, y, jari, 0, 2 * Math.PI); k.fill();
+    k.fillStyle = terang; k.beginPath(); k.arc(x, y, jari, Math.PI / 2, 3 * Math.PI / 2); k.fill();
+  };
+  function gambarAtas() {
+    const a = sudut * Math.PI / 180, x = 150 - 70 * Math.cos(a), y = 110 + 70 * Math.sin(a);
+    k.clearRect(0, 0, 240, 220);
+    if (tampil) for (let j = 25; j <= 205; j += 45) {
+      garis(4, j, 42, j, '#ffd166');
+      garis(42, j, 34, j - 6, '#ffd166'); garis(42, j, 34, j + 6, '#ffd166');
+    }
+    k.strokeStyle = '#8a93b8'; k.lineWidth = 1;
+    k.beginPath(); k.arc(150, 110, 70, 0, 2 * Math.PI); k.stroke();
+    garis(150, 110, x, y, '#8ee7ff', [5, 4]);
+    bola(150, 110, 20, '#4da3ff', '#12294d');
+    bola(x, y, 13, '#f0eee0', '#343646');
+    k.fillStyle = '#fff'; k.font = '14px system-ui'; k.textAlign = 'center';
+    k.fillText('Bumi', 150, 146);
+  }
+  (function ulang() {
+    requestAnimationFrame(ulang);
+    gambarAtas();
+    const s = document.querySelector('[sistem]').components?.sistem;
+    if (!s || !s.bumi) return;
+    if (!sinar) {
+      sinar = new THREE.Group();
+      for (const z of [-0.5, -0.25, 0, 0.25, 0.5]) sinar.add(new THREE.ArrowHelper(
+        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1.05, 0, z), 0.45, 0xffd166, 0.12, 0.07));
+      s.el.object3D.add(sinar);
+    }
+    sinar.visible = tampil;
+    sinar.position.copy(s.bumi.position);
+    sinar.rotation.y = tahun * Math.PI / 180; // selalu searah Matahari ke Bumi
   })();
 })();
 </script>
